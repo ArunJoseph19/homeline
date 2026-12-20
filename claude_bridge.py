@@ -1203,8 +1203,10 @@ def cmd_install(cfg: dict) -> None:
         cmds = [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", "claude-bridge"]]
     for c in cmds:
         p = subprocess.run(c, capture_output=True, text=True)
-        if p.returncode and MAC:  # launchd can need a moment after bootout
-            time.sleep(3)
+        for _ in range(20):  # launchd refuses ("Input/output error") until the old copy has fully stopped
+            if not (p.returncode and MAC):
+                break
+            time.sleep(2)
             p = subprocess.run(c, capture_output=True, text=True)
         if p.returncode:
             sys.exit(f"Could not start the service: {(p.stderr or p.stdout).strip()}")
