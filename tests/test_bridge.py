@@ -183,10 +183,12 @@ async def calls(token):
     hc = hx.AsyncClient(headers={"Authorization": "Bearer " + token, "Host": HOST}, timeout=90, trust_env=False)
     async with hc, streamable_http_client(f"http://{LOCAL}/mcp", http_client=hc) as st, ClientSession(st[0], st[1]) as s:
         await s.initialize()
-        check("5 tools", len((await s.list_tools()).tools) == 5)
+        check("7 tools", len((await s.list_tools()).tools) == 7)
 
         async def call(name, **kw):
             r = await s.call_tool(name, kw)
+            if r.content[0].type == "image":
+                return {"image": base64.b64decode(r.content[0].data)}
             text = r.content[0].text
             return {"error": text} if getattr(r, "is_error", False) else json.loads(text)
 
@@ -213,6 +215,35 @@ async def calls(token):
             (T / "code/link").symlink_to(T / "secret")
             check("refused: symlink", "outside" in (await call("ask_claude_code", prompt="x", folder=str(T / "code/link"))).get("error", ""))
         check("refused: bad session ID", "error" in await call("ask_claude_code", prompt="x", session_id="../../etc"))
+
+        # files: the default folder is code/app
+        app, brief = T / "code/app", "# Plan é\n" + "line 'x' \"y\" $HOME\n" * 9000
+        r = await call("send_file", path="notes/plan.md", content=brief)
+        check("send a file", (app / "notes/plan.md").read_bytes() == brief.encode() and r["bytes"] == len(brief.encode())) or print(r)
+        check("existing file is kept", "already exists" in (await call("send_file", path="notes/plan.md", content="x")).get("error", ""))
+        await call("send_file", path="notes/plan.md", content="one\n", overwrite=True)
+        await call("send_file", path="notes/plan.md", content="two", append=True)
+        check("replace, then add", (app / "notes/plan.md").read_bytes() == b"one\ntwo")
+        png = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 200
+        await call("send_file", path="chart.png", content=base64.b64encode(png).decode(), is_base64=True)
+        check("send and get an image", (app / "chart.png").read_bytes() == png and (await call("get_file", path="chart.png")).get("image") == png)
+        (app / "log.txt").write_text(f"token {KEY}\n" + "a" * 70000, encoding="utf-8")
+        r = await call("get_file", path="log.txt")
+        r2 = await call("get_file", path="log.txt", offset=r["next_offset"])
+        check("get a long file in parts, secrets hidden", KEY not in r["text"] and r["text"].startswith("token [HIDDEN]")
+              and "next_offset" not in r2 and (r["text"] + r2["text"]).endswith("a" * 70000))
+        (app / ".env").write_text("A=1")
+        (app / "server.pem").write_text("x")
+        for name, path in (("outside", str(T / "secret/x")), ("..", "../x.txt"), ("hidden file", ".env"), ("git hooks", ".git/hooks/pre-commit"),
+                           ("key file", "server.pem"), ("allowed for sessions, not for files", str(T / "code/x.txt"))):
+            a, b = await call("send_file", path=path, content="x", overwrite=True), await call("get_file", path=path)
+            check(f"files refused: {name}", all(("outside" in z.get("error", "") or "off limits" in z.get("error", "")) for z in (a, b))) or print(a, b)
+        if not WIN:
+            (app / "out").symlink_to(T / "secret")
+            check("files refused: symlink", "outside" in (await call("send_file", path="out/x", content="x")).get("error", ""))
+            r = await call("send_file", path="spark.txt", content="hi", machine="spark")
+            check("send over ssh", (T / "code/spark.txt").read_text() == "hi")
+        check("nothing left behind", not list(T.rglob(".homeline-*")) and not (T / "secret/x").exists())
 
         for machine in ["local"] + ([] if WIN else ["spark"]):
             r = await call("ask_claude_code", prompt="slow", folder=str(T / "code/app"), machine=machine)

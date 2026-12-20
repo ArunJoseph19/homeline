@@ -77,6 +77,20 @@ Strangers can find the address, but it gives them nothing:
 Traffic is encrypted with HTTPS all the way to your computer, and Tailscale's relays
 can't read it. Claude itself does read the messages, because the chat needs them.
 
+## Research in chat, build on your computer
+
+A chat can hand work over and bring results back:
+
+- `send_file` saves a plan, notes, data or code on your computer for Claude Code to use.
+- `get_file` brings back results, logs, code or charts.
+
+For example: "Write this up as a brief, send it to my thesis repo, and have Claude Code
+build it. Then show me the chart it makes."
+
+Files are only shared in your default folder. Hidden files, key files and system folders
+are off limits, and existing files are kept unless the chat asks to replace one. Saving is
+turned off in `plan` mode.
+
 ## Hidden passwords and keys
 
 Replies, session text and titles are checked before they leave your computer, and
