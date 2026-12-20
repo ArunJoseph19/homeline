@@ -127,10 +127,14 @@ def shared_file(raw):
     p = os.path.expanduser(raw)
     p = os.path.realpath(p if os.path.isabs(p) else os.path.join(roots[0], p))
     if not allowed(p): return None, "That file is outside the folder for sharing files: " + ", ".join(roots)
-    parts = Path(os.path.relpath(p, os.path.realpath(os.path.expanduser("~")))).parts
+    home = os.path.realpath(os.path.expanduser("~"))
+    def system(x):
+        try: first = Path(os.path.relpath(x, home)).parts[:1]
+        except ValueError: return False  # another drive on Windows
+        return bool(first) and first[0].casefold() in ("library", "appdata")
     inside = [x for r in roots if allowed(p) for x in Path(os.path.relpath(p, r)).parts if x != ".."]
     if any(x.startswith(".") and x != "." or ":" in x for x in inside): return None, "Hidden files and folders are off limits."
-    if parts and parts[0].casefold() in ("library", "appdata"): return None, "System folders are off limits."
+    if system(p) and not any(system(r) and allowed(p) for r in roots): return None, "System folders are off limits."
     if re.search(r"(?i)(^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|keychain-db|kdbx)$|^credentials|^secrets?\.)", os.path.basename(p)):
         return None, "That looks like a key or password file, so it's off limits."
     return p, None
