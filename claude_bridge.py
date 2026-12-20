@@ -1092,6 +1092,23 @@ def cmd_alerts(cfg: dict, a) -> None:
         print("\nPROBLEM: the test alert could not be sent. Check your internet connection.")
 
 
+def cmd_revoke(old_only: bool) -> None:
+    s = load(STATE, {})
+    clients = s.get("clients", {})
+    if not old_only:
+        STATE.unlink(missing_ok=True)
+        PAIRING.unlink(missing_ok=True)
+        return print("Every Claude account is signed out, and pairing is closed.")
+    if len(clients) < 2:
+        return print("There is no older connection to remove.")
+    keep = max(clients, key=lambda c: clients[c].get("_since", 0))
+    write_private(STATE, json.dumps({
+        "clients": {keep: clients[keep]},
+        **{k: {t: v for t, v in s.get(k, {}).items() if v["client_id"] == keep} for k in ("access", "refresh")}}))
+    audit("revoked_old", count=len(clients) - 1)
+    print(f"Removed {len(clients) - 1} older connection(s). Only the newest one is left.")
+
+
 def cmd_connections() -> None:
     s = load(STATE, {})
     now = time.time()
@@ -1266,8 +1283,9 @@ def main() -> None:
     s.add_argument("--host-root", action="append", default=[], help="its folder: spark=~/code")
     s.add_argument("--mode", choices=MODES, default="auto", help="Claude Code permission mode (default: auto)")
     s.add_argument("--port", type=int, default=8787)
-    for c in ("revoke", "doctor", "pair", "connections", "install", "uninstall"):
+    for c in ("doctor", "pair", "connections", "install", "uninstall"):
         sub.add_parser(c)
+    sub.add_parser("revoke").add_argument("--old", action="store_true", help="keep the newest connection")
     sub.add_parser("serve").add_argument("--log", action="store_true", help=argparse.SUPPRESS)
     al = sub.add_parser("alerts")
     al.add_argument("state", choices=["on", "off"])
@@ -1282,9 +1300,7 @@ def main() -> None:
     if a.cmd == "default":
         cmd_default(cfg, a.folder)
     elif a.cmd == "revoke":
-        STATE.unlink(missing_ok=True)
-        PAIRING.unlink(missing_ok=True)
-        print("Every Claude account is signed out, and pairing is closed.")
+        cmd_revoke(a.old)
     elif a.cmd == "pair":
         cfg = {**cfg, **tailscale_identity()}
         write_private(CONFIG, json.dumps(cfg, indent=2))

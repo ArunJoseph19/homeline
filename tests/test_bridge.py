@@ -336,8 +336,17 @@ try:
     check("no raw tokens on disk", new["access_token"] not in disk)
     if not WIN:
         check("settings readable by the owner only", all((T / "cfg" / f).stat().st_mode & 0o77 == 0 for f in ("state.json", "config.json", "audit.log")))
+    run("pair")
+    cid2, v2, t2 = start_sign_in()
+    r = click(t2, nonce_in(view(t2, OWNER)), OWNER)
+    code = parse_qs(urlparse(r.headers["location"]).query)["code"][0]
+    time.sleep(1.1)  # connection times are in whole seconds
+    tok2 = c.post("/token", data=dict(grant_type="authorization_code", code=code, redirect_uri=CB, client_id=cid2, code_verifier=v2)).json()
+    check("two connections", use(new["access_token"]) == 200 and use(tok2["access_token"]) == 200)
+    run("revoke", "--old")
+    check("revoke --old removes only the older one", use(new["access_token"]) == 401 and use(tok2["access_token"]) == 200)
     run("revoke")
-    check("revoke works at once, without a restart", use(new["access_token"]) == 401)
+    check("revoke works at once, without a restart", use(tok2["access_token"]) == 401)
     check("and the renewal token is dead too", c.post("/token", data=dict(grant_type="refresh_token", refresh_token=new["refresh_token"], client_id=cid)).status_code in (400, 401))
 finally:
     server.terminate()

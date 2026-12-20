@@ -131,7 +131,7 @@ A session that's open in a terminal keeps its own mode. "Bypass permissions" is 
 | `serve` | Run in this window instead |
 | `pair` | Let one more Claude account connect |
 | `connections` | Show who is connected |
-| `revoke` | Sign everyone out at once |
+| `revoke` | Sign everyone out at once. Add `--old` to keep only the newest connection |
 | `alerts on` / `alerts off` | Phone alerts |
 | `default FOLDER` | Choose where new sessions start |
 
