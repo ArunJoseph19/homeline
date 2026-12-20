@@ -521,8 +521,8 @@ class Runner:
             else:
                 try:
                     os.killpg(job.proc.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
+                except (ProcessLookupError, PermissionError):
+                    pass  # it has just exited; macOS reports that as "not permitted"
         try:
             await asyncio.wait_for(job.done.wait(), 10)
         except asyncio.TimeoutError:
