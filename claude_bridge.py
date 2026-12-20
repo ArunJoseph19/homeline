@@ -1151,10 +1151,33 @@ def stop_service() -> None:
         subprocess.run(["systemctl", "--user", "disable", "--now", "claude-bridge"], **quiet)
 
 
+def restart_service(uv: str, cfg: dict) -> bool:
+    """Update a service that is already running, if its settings file wouldn't change.
+
+    The system does the restart in one step. Stopping and starting it from here would fail when this command was
+    started through the bridge itself (a chat asking for an update), because stopping the bridge stops its children.
+    """
+    f, script = service_file(), HOME / "claude_bridge.py"
+    if WINDOWS or not f.exists() or f.read_text() != service_text(uv, script) or not port_busy(cfg["port"]):
+        return False
+    target = f"gui/{os.getuid()}/{LABEL}" if MAC else "claude-bridge"
+    loaded = ["launchctl", "print", target] if MAC else ["systemctl", "--user", "is-active", target]
+    if subprocess.run(loaded, capture_output=True).returncode:
+        return False
+    if Path(__file__).resolve() != script.resolve():
+        shutil.copyfile(__file__, script)
+    write_private(CONFIG, json.dumps({**cfg, **tailscale_identity()}, indent=2))
+    print("Updated. Restarting the bridge now...", flush=True)
+    cmd = ["launchctl", "kickstart", "-k", target] if MAC else ["systemctl", "--user", "restart", "--no-block", target]
+    return subprocess.run(cmd).returncode == 0
+
+
 def cmd_install(cfg: dict) -> None:
     uv = shutil.which("uv")
     if not uv:
         sys.exit("Can't find uv. Install it from https://docs.astral.sh/uv/ first.")
+    if restart_service(uv, cfg):
+        return
     stop_service()
     for _ in range(20):
         if not port_busy(cfg["port"]):
