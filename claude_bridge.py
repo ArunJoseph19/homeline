@@ -45,7 +45,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 HOME = Path(os.environ.get("CLAUDE_BRIDGE_HOME", "~/.claude-bridge")).expanduser()
 CONFIG, STATE, LOG = HOME / "config.json", HOME / "state.json", HOME / "audit.log"
@@ -1018,10 +1018,18 @@ def cmd_setup(a) -> None:
     print("\nFirst run `install` to keep the bridge running in the background.")
 
 
+def connector_link(cfg: dict) -> str:
+    """A claude.ai link that opens "Add custom connector" with the name and URL filled in."""
+    name = os.environ.get("HOMELINE_NAME") or "Homeline on " + socket.gethostname().split(".")[0]
+    return ("https://claude.ai/customize/connectors?modal=add-custom-connector"
+            f"&connectorName={quote(name, safe='')}&connectorUrl={quote(cfg['public_url'] + '/mcp', safe='')}")
+
+
 def show_pairing(cfg: dict) -> None:
     open_pairing()
     print(f"\n  Connector URL:  {cfg['public_url']}/mcp\n\n"
-          "Add it in Claude, click Connect, then Approve. You can approve on this computer"
+          f"Open this link to add it to Claude, already filled in:\n\n  {connector_link(cfg)}\n\n"
+          "Click Add, then Connect, then Approve. You can approve on this computer"
           + (f", or on any device\nsigned in to Tailscale as {cfg['owner']}" if cfg.get("owner") else "") + ".\n"
           "This stays open for 15 minutes, for one connection. Run `pair` to open it again.")
 
@@ -1186,7 +1194,14 @@ def restart_service(uv: str, cfg: dict) -> bool:
     write_private(CONFIG, json.dumps({**cfg, **tailscale_identity()}, indent=2))
     print("Updated. Restarting the bridge now...", flush=True)
     cmd = ["launchctl", "kickstart", "-k", target] if MAC else ["systemctl", "--user", "restart", "--no-block", target]
-    return subprocess.run(cmd).returncode == 0
+    if subprocess.run(cmd).returncode:
+        return False
+    old = PIDFILE.read_text() if PIDFILE.exists() else ""
+    for _ in range(60):  # wait for the new copy, so a check straight after finds it running
+        time.sleep(1)
+        if PIDFILE.exists() and PIDFILE.read_text() != old and port_busy(cfg["port"]):
+            break
+    return True
 
 
 def cmd_install(cfg: dict) -> None:
@@ -1236,7 +1251,7 @@ def cmd_install(cfg: dict) -> None:
     print("The bridge is running in the background and will start at every login. You can close this window.")
     if MAC:
         print("If your Mac asks to let it into your Documents or Downloads folder, click Allow.")
-    elif not WINDOWS:
+    elif not WINDOWS and not os.environ.get("HOMELINE_INSTALLER"):
         print("To keep it running while you're logged out: sudo loginctl enable-linger $USER")
     time.sleep(3)
     if SERVICE_LOG.exists():
@@ -1283,7 +1298,7 @@ def main() -> None:
     s.add_argument("--host-root", action="append", default=[], help="its folder: spark=~/code")
     s.add_argument("--mode", choices=MODES, default="auto", help="Claude Code permission mode (default: auto)")
     s.add_argument("--port", type=int, default=8787)
-    for c in ("doctor", "pair", "connections", "install", "uninstall"):
+    for c in ("link", "doctor", "pair", "connections", "install", "uninstall"):
         sub.add_parser(c)
     sub.add_parser("revoke").add_argument("--old", action="store_true", help="keep the newest connection")
     sub.add_parser("serve").add_argument("--log", action="store_true", help=argparse.SUPPRESS)
@@ -1305,6 +1320,8 @@ def main() -> None:
         cfg = {**cfg, **tailscale_identity()}
         write_private(CONFIG, json.dumps(cfg, indent=2))
         show_pairing(cfg)
+    elif a.cmd == "link":
+        print(connector_link(cfg))
     elif a.cmd == "connections":
         cmd_connections()
     elif a.cmd == "alerts":

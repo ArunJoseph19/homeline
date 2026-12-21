@@ -21,44 +21,51 @@ Claude account can run Claude Code on it.
 - `--root` limits where sessions start and which ones are listed. It is not a sandbox.
 - A chat that also reads web pages or email could be tricked by hidden text in them.
   Keep approval turned on for `ask_claude_code`.
+- Claude Code can read almost anything your account can on this computer. The limits on
+  files and folders are a safety net, not a wall, and secrets are only hidden when they
+  look like common passwords and keys.
 - Whatever the chat reads from your sessions ends up in that chat's history. On a
   work computer, ask your employer first.
 
 ## Set up
 
-You need [uv](https://docs.astral.sh/uv/), [Tailscale](https://tailscale.com/download)
-(signed in), and an up-to-date [Claude Code](https://code.claude.com/docs) (signed in).
-It's made for macOS, Linux and Windows. Windows is the newest and least tested.
+You need [Tailscale](https://tailscale.com/download) and
+[Claude Code](https://code.claude.com/docs), both installed and signed in. Then, on
+macOS or Linux, paste this into a terminal:
 
-1. Get the program:
+```bash
+curl -fsSL https://raw.githubusercontent.com/ArunJoseph19/homeline/main/install.sh | sh
+```
 
-   ```bash
-   git clone https://github.com/ArunJoseph19/homeline
-   cd homeline
-   ```
+It installs [uv](https://docs.astral.sh/uv/) if needed, downloads Homeline to `~/homeline`,
+asks which folder holds your code and whether Claude Code may make changes, and sets
+everything up to run in the background. Then it opens Claude with the connector already
+filled in. Click **Add**, **Connect** and **Approve**, and in a chat say: "List my Claude
+Code sessions."
 
-2. Set it up, using your own code folder in place of `~/code`. This opens a public
-   address with Tailscale Funnel and prints a connector URL:
+[Read the script](install.sh) first if you like. It doesn't ask for or store any password.
+On Linux, it asks for your password once (sudo) to change two settings: running Tailscale
+Funnel without sudo, and keeping Homeline running after you log out. Run it again at any
+time to update Homeline. On a Team or Enterprise plan, an Owner has to add the connector.
 
-   ```bash
-   uv run claude_bridge.py setup --root ~/code --mode plan
-   uv run claude_bridge.py doctor
-   ```
+### Setting up by hand, or on Windows
 
-3. Run it in the background, now and at every login:
+```bash
+git clone https://github.com/ArunJoseph19/homeline
+cd homeline
+uv run claude_bridge.py setup --root ~/code --mode plan
+uv run claude_bridge.py install
+uv run claude_bridge.py doctor
+```
 
-   ```bash
-   uv run claude_bridge.py install
-   ```
+`setup` prints a link that opens Claude with the connector filled in. Windows is the newest
+and least tested.
 
-   On a Mac, click **Allow** if it asks for access to a folder. To try it in one
-   window instead, use `serve`.
+### An always-on computer
 
-4. In Claude, open [Customize > Connectors](https://claude.ai/customize/connectors),
-   click **+**, then **Add custom connector**. Paste the URL, connect, and click
-   **Approve**. There's no password or code. On Team and Enterprise plans, an Owner has to add it.
-
-5. In a chat, say: "List my Claude Code sessions."
+Homeline only works while its computer is awake, so a desktop, server or GPU machine that
+stays on is a good home for it. You can add one connector per computer, such as "Laptop"
+and "GPU box", and use both from the same chat.
 
 ## Who can connect
 
@@ -134,12 +141,18 @@ A session that's open in a terminal keeps its own mode. "Bypass permissions" is 
 | `revoke` | Sign everyone out at once. Add `--old` to keep only the newest connection |
 | `alerts on` / `alerts off` | Phone alerts |
 | `default FOLDER` | Choose where new sessions start |
+| `link` | Print the link that adds the connector in Claude |
 
 To reach another computer over SSH, add `--host spark=me@spark --host-root spark=~/code`
 to `setup`. SSH has to work with a key, and that computer needs bash and python3.
 
 Anyone else who uses the computer running the bridge could approve a connection from it,
 so don't run this on a shared computer.
+
+## If a chat doesn't see new tools
+
+After an update adds tools, a chat may keep the old list. Run `pair`, remove the connector in
+Claude, add it again and approve. The chat picks up the new tools, even an old chat.
 
 ## Turn it off
 
